@@ -42,7 +42,7 @@ check("the same number of auctions", after.listings, before.listings)
 for _, was in ipairs(before.items) do
 	local now = after.byKey[was.key]
 	checkTrue(was.key .. " is still there", now ~= nil)
-	for _, field in ipairs({ "name", "itemID", "quality", "icon", "link", "level", "levelType", "usable", "commodity", "listings", "units", "bidOnly", "min", "max", "median", "floor", "priceCount" }) do
+	for _, field in ipairs({ "name", "itemID", "quality", "icon", "link", "level", "levelType", "commodity", "listings", "units", "bidOnly", "min", "max", "median", "floor", "priceCount" }) do
 		check(was.key .. " " .. field, now[field], was[field])
 	end
 	check(was.key .. " has the same price ladder", #now.tiers, #was.tiers)

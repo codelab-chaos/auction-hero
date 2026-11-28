@@ -120,7 +120,6 @@ local function AddRow(items, byKey, row, at, get, catalog)
 			link = get(row, at.link),
 			level = get(row, at.level),
 			levelType = get(row, at.levelType),
-			usable = get(row, "usable") == true,
 			type = known.type,
 			subType = known.subType,
 			classID = known.classID,

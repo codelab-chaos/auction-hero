@@ -4,6 +4,12 @@ Features and fixes shipped in each release. Copy a version's section into
 CurseForge's changelog field using Markdown formatting, and into the GitHub
 release notes.
 
+## 0.2.2 - Unreleased
+
+### Fixed
+
+- **Buy tab:** Use and Picks went by the character who took the scan, so another character saw the wrong items, or none. They now go by the level and class of the character you are on.
+
 ## 0.2.1 - 2026-11-27
 
 ### Improved

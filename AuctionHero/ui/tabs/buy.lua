@@ -137,6 +137,7 @@ local function FilteredItems()
 	local suggested = state.toggles.suggested and function(item)
 		return valueOf(item) or bagValueOf(item)
 	end
+	local usable = state.toggles.usableOnly and ns.Usable:Test()
 	local low, high = state.price.min, state.price.max
 	local priced = (low or high) and function(item)
 		return ns.PriceText.Within(ns.Orders.CheapestAuction(item), low, high)
@@ -145,7 +146,7 @@ local function FilteredItems()
 	for _, item in ipairs(listable) do
 		local keep = (search == "" or item.name:lower():find(search, 1, true) ~= nil)
 			and (not priced or priced(item))
-			and (not state.toggles.usableOnly or item.usable)
+			and (not usable or usable(item))
 			and (not state.toggles.dealsOnly or (item.deal ~= nil and item.deal >= dealFrom))
 			and (not state.toggles.affordableOnly or (ns.Orders.CheapestAuction(item) or math.huge) <= gold)
 			and (not better or better(item))

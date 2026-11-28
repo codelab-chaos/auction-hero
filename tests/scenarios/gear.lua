@@ -37,7 +37,7 @@ end)
 check("suggested weighs gain per gold", value(item("agile-chest", 4, 2, "INVTYPE_CHEST", 11)), 1)
 check("a cheap ring for an empty slot", value(item("ring", 4, 0, "INVTYPE_FINGER", 10)), 2 * 0.6)
 checkTrue("nothing it cannot wear today", value(item("later-chest", 4, 2, "INVTYPE_CHEST", 13)) == nil)
-checkTrue("nothing the game says it cannot use", value({ link = "agile-chest", classID = 4, subClassID = 2, equipLoc = "INVTYPE_CHEST", usable = false }) == nil)
+checkTrue("nothing its class does not wear", value({ link = "agile-chest", classID = 4, subClassID = 3, equipLoc = "INVTYPE_CHEST" }) == nil)
 checkTrue("nothing that is worse", value(item("wise-chest", 4, 2, "INVTYPE_CHEST", 11)) == nil)
 
 -- A hunter wears mail from level 40, and can buy for it a level early.
@@ -137,3 +137,22 @@ end
 TypePrice("Min", "")
 TypePrice("Max", "")
 check("emptied, the whole list is back", #rows(), #all)
+
+-- Use goes by the character you are on: nothing of it is kept with the scan.
+check("the market holds no answer on use", ns.Window:Market().items[1].usable, nil)
+local use = ButtonNamed("Use")
+use.scripts.OnClick(use)
+Tick(5)
+checkTrue("a rogue at 12 has things to use", #rows() > 0)
+for _, row in ipairs(rows()) do
+	checkTrue("each one its own to use", ns.Usable.For(row.data, { class = "ROGUE", level = 12 }))
+end
+local asRogue = #rows()
+PLAYER.class = "MAGE" -- another character opens the same scan
+use.scripts.OnClick(use)
+use.scripts.OnClick(use)
+Tick(5)
+for _, row in ipairs(rows()) do
+	checkTrue("a mage sees what a mage can use", ns.Usable.For(row.data, { class = "MAGE", level = 12 }))
+end
+PLAYER.class = "ROGUE"

@@ -153,9 +153,10 @@ end
 function Gear:ValuePerGold(priceOf)
 	local level = Level()
 	local gain = self:Gains(0) -- wearable now: no buying ahead of the level
+	local usable = ns.Usable:Test()
 	return function(item)
 		local required = RequiredLevel(item)
-		if item.usable == false or (required and required > level) then
+		if not usable(item) or (required and required > level) then
 			return nil
 		end
 		local by = gain(item)

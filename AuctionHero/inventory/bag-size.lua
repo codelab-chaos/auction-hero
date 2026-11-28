@@ -145,8 +145,9 @@ end
 -- none, is known to be unusable, or has no price. Bags in "Picks".
 function BagSize:ValuePerGold(priceOf, picked)
 	local gain = self:Gains(picked)
+	local usable = ns.Usable:Test()
 	return function(item)
-		if item.usable == false then
+		if not usable(item) then
 			return nil
 		end
 		local by = gain(item)
