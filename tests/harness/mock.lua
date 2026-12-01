@@ -43,7 +43,11 @@ local function NewStub(kind)
 end
 local real = {
 	SetScript = function(self, name, fn) self.scripts[name] = fn end,
-	HookScript = function(self, name, fn) self.scripts[name] = fn end,
+	-- As in the game, a hook runs after the script already there.
+	HookScript = function(self, name, fn)
+		local before = self.scripts[name]
+		self.scripts[name] = before and function(...) before(...); fn(...) end or fn
+	end,
 	GetScript = function(self, name) return self.scripts[name] end,
 	RegisterEvent = function(self, event)
 		if event == "NOT_A_REAL_EVENT" then error("unknown event") end

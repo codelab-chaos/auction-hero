@@ -158,10 +158,12 @@ ns.BuyToggles = {
 	{ id = "dealsOnly", label = L.BUY_DEALS, tip = L.BUY_DEALS_TIP },
 }
 
--- The price boxes between the search box and the quick toggles, left to
--- right: the list keeps the items whose cheapest auction is no less than
--- min and no more than max. An empty box is no limit.
+-- The price filter, opened from its button beside the search box: one row of
+-- gold, silver and copper per limit. The list keeps the items whose cheapest
+-- auction is no less than min and no more than max. A limit left at zero is
+-- no limit. texts: how the button reads with each limit set or not.
+ns.BuyPriceTexts = { none = L.BUY_PRICE, from = L.BUY_PRICE_FROM, upTo = L.BUY_PRICE_UP_TO, both = L.BUY_PRICE_BOTH }
 ns.BuyPrice = {
-	{ id = "min", label = L.BUY_PRICE_MIN, tip = L.BUY_PRICE_MIN_TIP },
-	{ id = "max", label = L.BUY_PRICE_MAX, tip = L.BUY_PRICE_MAX_TIP },
+	{ id = "min", label = L.BUY_PRICE_MIN },
+	{ id = "max", label = L.BUY_PRICE_MAX },
 }

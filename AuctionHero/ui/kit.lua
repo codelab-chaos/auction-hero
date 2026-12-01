@@ -137,6 +137,44 @@ function Kit.Tip(frame, lines)
 	end)
 end
 
+-- ========= Popups ==========================================================
+-- Makes a frame close when a click misses it: while it is shown, a click
+-- anywhere else lands on a sheet under it and hides it.
+function Kit.Away(frame)
+	frame:SetFrameStrata("FULLSCREEN_DIALOG")
+	frame:EnableMouse(true)
+	local away = CreateFrame("Button", nil, UIParent)
+	away:SetFrameStrata("FULLSCREEN")
+	away:SetAllPoints(UIParent)
+	away:RegisterForClicks("AnyUp")
+	away:Hide()
+	away:SetScript("OnClick", function()
+		frame:Hide()
+	end)
+	frame:HookScript("OnShow", function()
+		away:Show()
+	end)
+	frame:HookScript("OnHide", function()
+		away:Hide()
+	end)
+	return frame
+end
+
+-- ========= Popup ==========================================================
+-- A panel that floats over everything, for a control to open beside itself.
+-- It belongs to the screen, not to the window it opens from: a window that
+-- comes to the front on a click would pull its own children back under the
+-- click-away sheet. It closes with its owner. Returns the frame.
+function Kit.Popup(owner)
+	local popup = CreateFrame("Frame", nil, UIParent)
+	popup:Hide()
+	Kit.Away(popup)
+	owner:HookScript("OnHide", function()
+		popup:Hide()
+	end)
+	return popup
+end
+
 -- ========= Menu ============================================================
 -- A short menu at the mouse, as a right click opens. entries: a list of
 -- { label, onPick }. One menu is shared. Picking an entry or clicking
@@ -148,22 +186,11 @@ function Kit.Menu(entries)
 	end
 	if not menu then
 		menu = CreateFrame("Frame", nil, UIParent)
-		menu:SetFrameStrata("FULLSCREEN_DIALOG")
-		menu:EnableMouse(true)
+		menu:Hide()
+		Kit.Away(menu)
 		Kit.Fill(menu, C.panel)
 		Kit.Border(menu, C.inputBorder)
 		menu.rows = {}
-		-- A click that misses the menu lands here.
-		menu.away = CreateFrame("Button", nil, UIParent)
-		menu.away:SetFrameStrata("FULLSCREEN")
-		menu.away:SetAllPoints(UIParent)
-		menu.away:RegisterForClicks("AnyUp")
-		menu.away:SetScript("OnClick", function()
-			menu:Hide()
-		end)
-		menu:SetScript("OnHide", function()
-			menu.away:Hide()
-		end)
 	end
 	local height, width = Theme.controlHeight, 120
 	for index, entry in ipairs(entries) do
@@ -202,7 +229,6 @@ function Kit.Menu(entries)
 	local scale = UIParent:GetEffectiveScale()
 	menu:ClearAllPoints()
 	menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
-	menu.away:Show()
 	menu:Show()
 end
 
@@ -555,15 +581,18 @@ function Kit.Stepper(parent, options)
 end
 
 -- A price as three boxes, gold, silver and copper, the way the game takes a
--- price. options: compact, onChange(copper). Returns the row with
--- :SetAmount(copper) and :GetAmount().
+-- price. The mouse wheel over a box steps the price by one of that box's
+-- coin, carrying into the next. options: compact, onChange(copper),
+-- onEnter(). Returns the row with :SetAmount(copper) and :GetAmount().
 function Kit.MoneyInput(parent, options)
 	local compact = options.compact
 	local height = compact and 24 or 28
+	-- Each box is wide enough to show all its digits beside its letter: a
+	-- box too narrow takes the second digit and shows only one.
 	local parts = {
-		{ id = "gold", letter = "g", width = compact and 46 or 76, max = 7, color = C.gold },
-		{ id = "silver", letter = "s", width = compact and 34 or 58, max = 2, color = Theme.Hex("#c7c7cf") },
-		{ id = "copper", letter = "c", width = compact and 34 or 58, max = 2, color = Theme.Hex("#eda55f") },
+		{ id = "gold", letter = "g", unit = 10000, width = compact and 64 or 76, max = 7, color = C.gold },
+		{ id = "silver", letter = "s", unit = 100, width = compact and 46 or 58, max = 2, color = Theme.Hex("#c7c7cf") },
+		{ id = "copper", letter = "c", unit = 1, width = compact and 46 or 58, max = 2, color = Theme.Hex("#eda55f") },
 	}
 	local row = CreateFrame("Frame", nil, parent)
 	row:SetHeight(height)
@@ -605,6 +634,34 @@ function Kit.MoneyInput(parent, options)
 		letter:SetText(part.letter)
 		boxes[part.id] = box
 		x = x + part.width + (compact and 3 or 6)
+		-- A resting 0 would take one of the box's few letters, so it steps
+		-- aside while the box is typed in, and zeros in front are dropped.
+		box:HookScript("OnEditFocusGained", function(self)
+			if self:GetText() == "0" then
+				self:SetValue("")
+			end
+		end)
+		box:HookScript("OnEditFocusLost", function(self)
+			if self:GetText() == "" then
+				self:SetValue("0")
+			end
+		end)
+		box:HookScript("OnTextChanged", function(self, userInput)
+			local trimmed = userInput and self:GetText():match("^0+(%d+)$")
+			if trimmed then
+				self:SetValue(trimmed)
+			end
+		end)
+		box:EnableMouseWheel(true)
+		box:SetScript("OnMouseWheel", function(_, delta)
+			row:SetAmount(row:GetAmount() + delta * part.unit)
+			if options.onChange then
+				options.onChange(row:GetAmount())
+			end
+		end)
+		if options.onEnter then
+			box:HookScript("OnEnterPressed", options.onEnter)
+		end
 		-- Tab moves to the next box, and wraps around.
 		box:SetScript("OnTabPressed", function()
 			boxes[parts[index % #parts + 1].id]:SetFocus()

@@ -118,7 +118,9 @@ local function PickedBagKinds()
 	return picked
 end
 
-local function FilteredItems()
+-- price: limits to try in place of the ones in force.
+local function FilteredItems(price)
+	price = price or state.price
 	local search = state.search:lower()
 	local passes = makeFilter(state.selection)
 	local gold = GetMoney()
@@ -138,9 +140,9 @@ local function FilteredItems()
 		return valueOf(item) or bagValueOf(item)
 	end
 	local usable = state.toggles.usableOnly and ns.Usable:Test()
-	local low, high = state.price.min, state.price.max
+	local low, high = price.min, price.max
 	local priced = (low or high) and function(item)
-		return ns.PriceText.Within(ns.Orders.CheapestAuction(item), low, high)
+		return ns.PriceRange.Within(ns.Orders.CheapestAuction(item), low, high)
 	end
 	local rows = {}
 	for _, item in ipairs(listable) do
@@ -652,15 +654,20 @@ local function Sorted(set)
 	table.sort(keys)
 	return table.concat(keys, ",")
 end
-local function ListKey()
+-- price: limits to key by in place of the ones in force.
+local function ListKey(price)
+	price = price or state.price
 	return table.concat({
 		ns.VersionOf(LIST_READS), tostring(market), state.search, Sorted(state.selection), Sorted(state.toggles),
 		state.sort.id, tostring(state.sort.descending), tostring(state.openKey), tostring(state.selectedKey),
 		state.toggles.affordableOnly and GetMoney() or "",
-		tostring(state.price.min), tostring(state.price.max),
+		tostring(price.min), tostring(price.max),
 	}, "|")
 end
 local builtKey, builtRows
+-- Items already filtered for a list not yet shown, and the key they answer:
+-- the price panel counts them before OK, so OK need not filter again.
+local primed
 
 local function PaintList(keepScroll)
 	if keepScroll and builtRows and builtKey == ListKey() then
@@ -673,7 +680,8 @@ local function PaintList(keepScroll)
 	local picked = PickedBagKinds()
 	bagGainOf = ns.BagSize:Gains(picked)
 	bagValueOf = ns.BagSize:ValuePerGold(ns.Orders.CheapestAuction, picked)
-	local items = FilteredItems()
+	local items = primed and primed.key == ListKey() and primed.items or FilteredItems()
+	primed = nil
 	if keepScroll and lastOrder then
 		-- The chosen item stays even when it no longer passes the filters.
 		local chosen = market and state.selectedKey and market.byKey[state.selectedKey]
@@ -1378,17 +1386,89 @@ local function Create(parent)
 		right = button
 		toggleButtons[toggle.id] = button
 	end
-	-- The price boxes sit between the search box and the toggles.
-	for index = #ns.BuyPrice, 1, -1 do
-		local limit = ns.BuyPrice[index]
-		local box = Kit.Input(toolbar, { width = Theme.buy.price, height = 26, placeholder = limit.label, onChange = function(text)
-			state.price[limit.id] = ns.PriceText.Parse(text, ns.PriceUnits)
-			PaintList()
-		end })
-		Kit.Tip(box, { limit.label, limit.tip, L.BUY_PRICE_HOW })
-		box:SetPoint("RIGHT", right, "LEFT", -5, 0)
-		right = box
+	-- The price filter: a button that says the range, and under it a panel
+	-- with a row of gold, silver and copper for each limit.
+	local priceButton, pricePanel
+	local priceRows = {}
+	local function PaintPrice()
+		priceButton:SetLabel(ns.PriceRange.Label(state.price.min, state.price.max, ns.BuyPriceTexts, ns.Money))
+		priceButton:SetActive(state.price.min ~= nil or state.price.max ~= nil)
 	end
+	priceButton = Kit.Button(toolbar, { text = L.BUY_PRICE, height = 26, padding = 12, tip = { L.BUY_PRICE, L.BUY_PRICE_TIP }, onClick = function()
+		pricePanel:SetShown(not pricePanel:IsShown())
+	end })
+	priceButton:SetPoint("RIGHT", right, "LEFT", -5, 0)
+	right = priceButton
+	pricePanel = Kit.Popup(toolbar)
+	-- The list waits for OK or Enter: closing any other way changes nothing,
+	-- and the boxes open on the limits in force.
+	local function ApplyPrice()
+		for _, money in ipairs(priceRows) do
+			state.price[money.id] = ns.PriceRange.Limit(money:GetAmount())
+		end
+		pricePanel:Hide()
+		PaintPrice()
+		PaintList()
+	end
+	-- How many items the limits in the boxes would leave, counted once the
+	-- typing has paused, never per key.
+	local priceCount = Kit.Text(pricePanel, "normal", C.muted)
+	pricePanel.count = priceCount
+	local counting = 0
+	local function CountPrice()
+		local price = {}
+		for _, money in ipairs(priceRows) do
+			price[money.id] = ns.PriceRange.Limit(money:GetAmount())
+		end
+		primed = { key = ListKey(price), items = FilteredItems(price) }
+		priceCount:SetText(L.BUY_PRICE_COUNT:format(#primed.items))
+	end
+	local function CountPriceSoon()
+		counting = counting + 1
+		local mine = counting
+		priceCount:SetText("")
+		C_Timer.After(Theme.buy.priceCountPause, function()
+			if mine == counting and pricePanel:IsShown() then
+				CountPrice()
+			end
+		end)
+	end
+	pricePanel:HookScript("OnShow", function()
+		for _, money in ipairs(priceRows) do
+			money:SetAmount(state.price[money.id] or 0)
+		end
+		CountPrice()
+	end)
+	Kit.Fill(pricePanel, C.panel)
+	Kit.Border(pricePanel, C.inputBorder)
+	pricePanel:SetPoint("TOPRIGHT", priceButton, "BOTTOMRIGHT", 0, -3)
+	local rowHeight, labelWidth, inset = 24, 34, 8
+	for index, limit in ipairs(ns.BuyPrice) do
+		local label = Kit.Text(pricePanel, "normal", C.muted)
+		label:SetPoint("TOPLEFT", inset, -inset - (index - 1) * (rowHeight + 4) - 5)
+		label:SetText(limit.label)
+		local money = Kit.MoneyInput(pricePanel, { compact = true, onChange = CountPriceSoon, onEnter = function()
+			ApplyPrice()
+		end })
+		money:SetPoint("TOPLEFT", inset + labelWidth, -inset - (index - 1) * (rowHeight + 4))
+		money.id = limit.id
+		priceRows[index] = money
+	end
+	local clearPrice = Kit.Button(pricePanel, { text = L.BUY_PRICE_CLEAR, size = "small", height = 20, padding = 14, onClick = function()
+		state.price = {}
+		for _, money in ipairs(priceRows) do
+			money:SetAmount(0)
+		end
+		PaintPrice()
+		PaintList()
+		CountPrice()
+	end })
+	local donePrice = Kit.Button(pricePanel, { text = L.BUY_PRICE_DONE, size = "small", height = 20, padding = 14, onClick = ApplyPrice })
+	donePrice:SetPoint("BOTTOMRIGHT", -inset, inset)
+	clearPrice:SetPoint("RIGHT", donePrice, "LEFT", -5, 0)
+	priceCount:SetPoint("BOTTOMLEFT", inset, inset + 4)
+	pricePanel:SetSize(inset * 2 + labelWidth + priceRows[1]:GetWidth(), inset * 2 + #ns.BuyPrice * (rowHeight + 4) + 24)
+	PaintPrice()
 	searchBox = Kit.Input(toolbar, { height = 26, placeholder = L.BUY_SEARCH, onChange = function(text)
 		state.search = text
 		PaintList()

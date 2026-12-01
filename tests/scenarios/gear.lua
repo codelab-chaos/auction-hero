@@ -105,17 +105,33 @@ check("at 12 nothing for sale needs a level near it", #rows(), 0)
 
 -- The price boxes: only what costs between them.
 ButtonNamed("Near level").scripts.OnClick(ButtonNamed("Near level"))
-local function PriceBox(label)
-	return Frames(function(frame)
-		return frame.placeholder ~= nil and frame.placeholder.text == label
+-- The Price button opens a row of gold, silver and copper per limit.
+local priceButton = ButtonNamed("Price")
+priceButton.scripts.OnClick(priceButton)
+-- Typed, then OK: the list waits for OK.
+local function TypePrice(id, copper)
+	if not ButtonNamed("OK") then
+		priceButton.scripts.OnClick(priceButton)
+	end
+	local money = Frames(function(frame)
+		return frame.id == id and frame.SetAmount ~= nil
 	end)[1]
-end
-local function TypePrice(label, text)
-	local box = PriceBox(label)
-	box:SetText(text)
+	local before = #rows()
+	money:SetAmount(copper)
+	local box = Frames(function(frame)
+		return frame.parentFrame == money and frame.scripts.OnTextChanged ~= nil
+	end)[1]
 	box.scripts.OnTextChanged(box, true)
 	Tick(5)
+	check("typing alone leaves the list be", #rows(), before)
+	local ok = ButtonNamed("OK")
+	ok.scripts.OnClick(ok)
+	check("OK closes the panel", money.parentFrame:IsShown(), false)
+	Tick(5)
 end
+checkTrue("the panel is the screen's, so the window cannot pull it under", Frames(function(frame)
+	return frame.id == "max" and frame.SetAmount ~= nil
+end)[1].parentFrame.parentFrame == UIParent)
 local all = rows()
 local prices = {}
 for _, row in ipairs(all) do
@@ -124,19 +140,80 @@ end
 table.sort(prices)
 checkTrue("there is a spread of prices to cut", #prices > 2 and prices[1] < prices[#prices])
 local middle = prices[math.ceil(#prices / 2)]
-TypePrice("Max", middle .. "c")
+TypePrice("max", middle)
 checkTrue("a most price cuts the list", #rows() > 0 and #rows() < #all)
 for _, row in ipairs(rows()) do
 	checkTrue("to what costs no more", ns.Orders.CheapestAuction(row.data) <= middle)
 end
-TypePrice("Min", middle .. "c")
+TypePrice("min", middle)
 checkTrue("with a least price too, only that price is left", #rows() > 0)
 for _, row in ipairs(rows()) do
 	check("exactly", ns.Orders.CheapestAuction(row.data), middle)
 end
-TypePrice("Min", "")
-TypePrice("Max", "")
-check("emptied, the whole list is back", #rows(), #all)
+checkTrue("the button says the range", ButtonNamed("Price") == nil and priceButton.label.text:find(" to ") ~= nil)
+-- The wheel over a box steps the price by that box's coin.
+priceButton.scripts.OnClick(priceButton)
+local maxMoney = Frames(function(frame)
+	return frame.id == "max" and frame.SetAmount ~= nil
+end)[1]
+local coins = Frames(function(frame)
+	return frame.parentFrame == maxMoney and frame.scripts.OnMouseWheel ~= nil
+end)
+check("each coin has its box", #coins, 3)
+maxMoney:SetAmount(199)
+local steps = {}
+for _, box in ipairs(coins) do
+	box.scripts.OnMouseWheel(box, 1)
+	steps[#steps + 1] = maxMoney:GetAmount()
+	box.scripts.OnMouseWheel(box, -1)
+end
+table.sort(steps)
+check("copper steps by one, carrying over", steps[1], 200)
+check("silver by a hundred", steps[2], 299)
+check("gold by ten thousand", steps[3], 10199)
+maxMoney:SetAmount(0)
+coins[1].scripts.OnMouseWheel(coins[1], -1)
+check("never under nothing", maxMoney:GetAmount(), 0)
+-- A box being typed in gives up its resting 0, so two digits fit in two.
+local coin = coins[1]
+coin.scripts.OnEditFocusGained(coin)
+check("the 0 steps aside for typing", coin:GetText(), "")
+coin:SetText("09")
+coin.scripts.OnTextChanged(coin, true)
+check("a zero in front is dropped", coin:GetText(), "9")
+coin:SetText("")
+coin.scripts.OnEditFocusLost(coin)
+check("left empty, it rests at 0 again", coin:GetText(), "0")
+-- Closed without OK, what was typed is forgotten.
+priceButton.scripts.OnClick(priceButton)
+priceButton.scripts.OnClick(priceButton)
+check("the box is back on the limit in force", maxMoney:GetAmount(), middle)
+-- The panel counts what the boxes would leave, once the typing pauses.
+local count = maxMoney.parentFrame.count
+check("opened, it counts the list as it stands", count.text, "Items: " .. #rows())
+local shown, atLeast = #rows(), 0
+for _, price in ipairs(prices) do
+	atLeast = atLeast + (price >= middle and 1 or 0)
+end
+maxMoney:SetAmount(0)
+coins[1].scripts.OnTextChanged(coins[1], true)
+check("while typing it says nothing", count.text, "")
+Tick(5)
+check("nor before the pause is up", count.text, "")
+Tick(5)
+check("after a pause it counts what the boxes would leave", count.text, "Items: " .. atLeast)
+check("and the list is left be", #rows(), shown)
+local okNow = ButtonNamed("OK")
+okNow.scripts.OnClick(okNow)
+Tick(5)
+check("OK shows what was counted", #rows(), atLeast)
+priceButton.scripts.OnClick(priceButton)
+local clear = ButtonNamed("Clear")
+clear.scripts.OnClick(clear)
+Tick(5)
+check("cleared, the whole list is back", #rows(), #all)
+check("and the button says Price again", priceButton.label.text, "Price")
+priceButton.scripts.OnClick(priceButton)
 
 -- Use goes by the character you are on: nothing of it is kept with the scan.
 check("the market holds no answer on use", ns.Window:Market().items[1].usable, nil)
