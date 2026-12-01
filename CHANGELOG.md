@@ -4,10 +4,15 @@ Features and fixes shipped in each release. Copy a version's section into
 CurseForge's changelog field using Markdown formatting, and into the GitHub
 release notes.
 
-## 0.2.2 - Unreleased
+## 0.2.2 - 2026-12-01
+
+### Improved
+
+- **Price boxes:** the mouse wheel over a gold, silver or copper box moves the price up and down.
 
 ### Fixed
 
+- **Buy tab:** the Min and Max price boxes did not filter the list. They are now one Price button that opens gold, silver and copper boxes for the least and the most, shows how many items match, and filters when you press OK.
 - **Buy tab:** Use and Picks went by the character who took the scan, so another character saw the wrong items, or none. They now go by the level and class of the character you are on.
 
 ## 0.2.1 - 2026-11-27
