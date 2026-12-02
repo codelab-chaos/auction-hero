@@ -1704,7 +1704,11 @@ ns.Bus:On("BUYING_CHANGED", function(buying)
 		-- Bought: read the next auction from what the game already holds, so
 		-- the next press buys at once. Otherwise, or after a failure, ask.
 		local item = market.byKey[buying.key]
-		if not (buying.phase == "done" and ns.LiveCheck:Reread(item, buying.auctionID)) then
+		if buying.phase == "done" and ns.Orders.IsCommodity(item) then
+			-- Goods: what was bought comes off the list now, and the auction
+			-- house is asked a moment later, once it knows of the purchase.
+			ns.LiveCheck:Bought(item, buying.quantity)
+		elseif not (buying.phase == "done" and ns.LiveCheck:Reread(item, buying.auctionID)) then
 			ns.LiveCheck:Request(item, true)
 		end
 	end

@@ -4,6 +4,12 @@ Features and fixes shipped in each release. Copy a version's section into
 CurseForge's changelog field using Markdown formatting, and into the GitHub
 release notes.
 
+## 0.2.3 - Unreleased
+
+### Fixed
+
+- **Buy tab:** after buying goods, the list and the panel still showed what you had just bought, such as the last two at the lowest price. What you buy now comes off at once.
+
 ## 0.2.2 - 2026-12-01
 
 ### Improved

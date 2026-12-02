@@ -287,6 +287,14 @@ ns.LiveCheckRule = {
 	reuseSeconds = 60,
 	-- A long list of auctions comes a page at a time. Read at most this many.
 	maxPages = 20,
+	-- After goods are bought, wait this long before asking what is left. Asked
+	-- at once, the auction house answers with what it had before the purchase.
+	-- In seconds.
+	afterBuySeconds = 2,
+	-- An answer this soon after a purchase that still lists what was bought has
+	-- not caught up: the units bought are taken off it and it is asked again.
+	-- Later than this the answer is taken as it is. In seconds.
+	afterBuyTrustSeconds = 15,
 }
 
 -- ========= Buying ===========================================================

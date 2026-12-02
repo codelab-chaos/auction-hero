@@ -19,8 +19,12 @@ ns.LiveCheck = LiveCheck
 
 local SOURCE = "replicate" -- the scan that is patched
 
-local wanted -- { itemID, itemKey, commodity, name, request } for the check in hand
+local wanted -- { itemID, itemKey, commodity, name, request, owed } for the check in hand
 local turn = 0 -- a newer check overtakes an older one still settling
+-- Goods just bought, until an answer shows them gone (see trade\after-buy.lua):
+-- { itemID, key, units, listings, time }
+local spent
+local later = 0 -- a newer look after a purchase overtakes an older one
 
 local function Publish(phase)
 	LiveCheck.state = { phase = phase, itemID = wanted and wanted.itemID }
@@ -108,9 +112,25 @@ local function Templates(snapshot)
 	return byName, byName[wanted.name] or named or nameless
 end
 
+-- The goods the game's latest search holds for an item: { { unit, quantity } }
+-- and how many units that is in all.
+local function Goods(itemID)
+	local listings, total = {}, 0
+	local ok, count = pcall(C_AuctionHouse.GetNumCommoditySearchResults, itemID)
+	for index = 1, ok and count or 0 do
+		local found, info = pcall(C_AuctionHouse.GetCommoditySearchResultInfo, itemID, index)
+		if found and info and info.unitPrice and (info.quantity or 0) > 0 then
+			listings[#listings + 1] = { unit = info.unitPrice, quantity = info.quantity }
+			total = total + info.quantity
+		end
+	end
+	return listings, total
+end
+
 -- The live auctions as scan rows, or nil when they could not be read. For
 -- single items it also returns the auctions themselves by item name, each
 -- { auctionID, buyout, quantity, mine }, for the Buy button to use.
+-- Goods come less wanted.owed units: bought, and still in the answer.
 local function ReadRows(snapshot, skip)
 	local byName, any = Templates(snapshot)
 	if not any then
@@ -118,13 +138,9 @@ local function ReadRows(snapshot, skip)
 	end
 	local rows, auctions = {}, {}
 	if wanted.commodity then
-		local ok, count = pcall(C_AuctionHouse.GetNumCommoditySearchResults, wanted.itemID)
-		for index = 1, ok and count or 0 do
-			local found, info = pcall(C_AuctionHouse.GetCommoditySearchResultInfo, wanted.itemID, index)
-			if found and info and info.unitPrice and (info.quantity or 0) > 0 then
-				-- Goods have one name per id: the one the player chose.
-				rows[#rows + 1] = Row(snapshot, any, { name = wanted.name, count = info.quantity, buyoutPrice = info.unitPrice * info.quantity, minBid = 0, bidAmount = 0, timeLeft = 4 })
-			end
+		for _, listing in ipairs(ns.AfterBuy.Deduct(Goods(wanted.itemID), wanted.owed or 0)) do
+			-- Goods have one name per id: the one the player chose.
+			rows[#rows + 1] = Row(snapshot, any, { name = wanted.name, count = listing.quantity, buyoutPrice = listing.unit * listing.quantity, minBid = 0, bidAmount = 0, timeLeft = 4 })
 		end
 		return rows
 	end
@@ -212,6 +228,37 @@ local function Read(request, last)
 	return { read = true }
 end
 
+-- How many of the units just bought the game's answer for an item still
+-- lists. An answer that lists none has caught up: the purchase is settled.
+local function StillListed(itemID)
+	if not (spent and spent.itemID == itemID) then
+		return 0
+	end
+	local owed = ns.AfterBuy.Owed(spent, Goods(itemID), GetServerTime(), ns.LiveCheckRule.afterBuyTrustSeconds)
+	if owed > 0 then
+		ns.EventLog:Note("live check behind a purchase", itemID, "bought", spent.units, "still listed", owed)
+	end
+	return owed
+end
+
+-- Asks about goods again a moment after they were bought, and not across a
+-- purchase or another item's check: those are waited out.
+local function CheckLater(key)
+	later = later + 1
+	local mine = later
+	C_Timer.After(ns.LiveCheckRule.afterBuySeconds, function()
+		if mine ~= later or not ns.auctionHouseOpen then
+			return
+		end
+		local buying = ns.Buying.state.phase
+		if wanted or buying == "quoting" or buying == "confirm" or buying == "buying" then
+			return CheckLater(key)
+		end
+		local market = ns.Analysis and ns.Analysis.market
+		LiveCheck:Request(market and market.byKey[key], true)
+	end)
+end
+
 local function Answered(gone)
 	local snapshot = ns.Store:GetSourceSnapshot(SOURCE)
 	local market = ns.Analysis and ns.Analysis.market
@@ -219,13 +266,18 @@ local function Answered(gone)
 	if not (snapshot and market and schema) then
 		return Finish()
 	end
+	local itemID = wanted.itemID
 	local rows, auctions, problem
 	if gone then
 		rows, auctions = {}, {}
 	else
+		wanted.owed = wanted.commodity and StillListed(itemID) or 0
 		rows, auctions, problem = ReadRows(snapshot)
 	end
-	local itemID = wanted.itemID
+	local behind = (wanted.owed or 0) > 0 and spent.key
+	if wanted.commodity and not behind and spent and spent.itemID == itemID then
+		spent = nil
+	end
 	LiveCheck.problem = not rows and { itemID = itemID, text = ns.L.STAT_CHECK_UNREAD:format(problem or "") } or nil
 	ns.EventLog:Note("live check answered", itemID, rows and #rows or "could not be read, so the scan stands")
 	if not wanted.commodity and not gone then
@@ -245,6 +297,46 @@ local function Answered(gone)
 	Patch(snapshot, market, itemID, not wanted.commodity and wanted.name or nil, rows, auctions)
 	Publish("done")
 	wanted = nil
+	if behind then
+		CheckLater(behind)
+	end
+end
+
+-- After buying goods: what was bought is gone, from the cheapest up. When the
+-- game holds the item's search results they are read again less those units,
+-- with nothing sent, so the list is right at once. A moment later the auction
+-- house is asked what is left: asked at once, it answers as if nothing was bought.
+function LiveCheck:Bought(item, units)
+	local snapshot = ns.Store:GetSourceSnapshot(SOURCE)
+	local market = ns.Analysis and ns.Analysis.market
+	if not (item and (units or 0) > 0 and snapshot and market and ns.Schemas[snapshot.meta.schema]) then
+		return
+	end
+	local holding = ns.Requests:Holding(item.itemID)
+	if spent and spent.itemID == item.itemID then
+		spent.units, spent.time = spent.units + units, GetServerTime()
+	elseif holding then
+		spent = { itemID = item.itemID, key = item.key, units = units, listings = Goods(item.itemID), time = GetServerTime() }
+	else
+		spent = nil -- nothing to compare an answer with: the next one is taken as it is
+	end
+	if holding and spent then
+		if wanted then
+			ns.Requests:Cancel(wanted.request)
+		end
+		turn = turn + 1
+		wanted = { itemID = item.itemID, name = item.name, commodity = true, owed = StillListed(item.itemID) }
+		local rows = ReadRows(snapshot)
+		ns.EventLog:Note("live check less bought", item.itemID, rows and #rows or "could not be read", "less", wanted.owed)
+		if rows then
+			Patch(snapshot, market, item.itemID, nil, rows)
+			Publish("done")
+			wanted = nil
+		else
+			Finish()
+		end
+	end
+	CheckLater(item.key)
 end
 
 -- After buying an auction of a single item: the game still holds that
@@ -386,6 +478,7 @@ function LiveCheck:Request(item, force)
 end
 
 Bus:On("AH_CLOSED", function()
+	spent, later = nil, later + 1
 	if wanted then
 		Finish()
 	end
