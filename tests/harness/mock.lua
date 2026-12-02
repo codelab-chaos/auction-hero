@@ -368,7 +368,17 @@ function C_AuctionHouse.GetItemCommodityStatus(loc) local id = C_Item.GetItemID(
 function C_AuctionHouse.CalculateCommodityDeposit(id, duration, qty) return qty * duration end
 function C_AuctionHouse.CalculateItemDeposit(loc, duration, qty) return 100 * duration * qty end
 local function Created(n) for i = 1, n do C_Timer.After(0, function() FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1000 + i) end) end end
+-- The game blocks a post from a press that has read data it does not trust
+-- (TAINTED, set by a scenario when such data is read; MOCK.postBlocked forces
+-- it). As seen on Forever: it names no addon, sends nothing and returns nothing.
+local function PostBlocked()
+	if MOCK.postBlocked or TAINTED then
+		FireEvent("ADDON_ACTION_BLOCKED", "*** ForceTaint_Strong ***", "UNKNOWN()")
+		return true
+	end
+end
 function C_AuctionHouse.PostCommodity(loc, duration, qty, unit)
+	if PostBlocked() then return end
 	POSTS[#POSTS + 1] = { "commodity", C_Item.GetItemID(loc), duration, qty, unit }
 	if MOCK.postError then C_Timer.After(0, function() FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4) end) return false end
 	if MOCK.needsConfirm then return true end
@@ -376,6 +386,7 @@ function C_AuctionHouse.PostCommodity(loc, duration, qty, unit)
 end
 function C_AuctionHouse.ConfirmPostCommodity(loc, duration, qty, unit) POSTS[#POSTS + 1] = { "confirm", C_Item.GetItemID(loc), duration, qty, unit }; Created(1) end
 function C_AuctionHouse.PostItem(loc, duration, qty, bid, buyout)
+	if PostBlocked() then return end
 	POSTS[#POSTS + 1] = { "item", C_Item.GetItemID(loc), duration, qty, tostring(bid), tostring(buyout) }
 	Created(qty); return false
 end

@@ -8,6 +8,7 @@ release notes.
 
 ### Fixed
 
+- **Sell tab:** Post did nothing at a suggested price. Posts go through again, and a post the game blocks says so at once.
 - **Buy tab:** after buying goods, the list and the panel still showed what you had just bought, such as the last two at the lowest price. What you buy now comes off at once.
 
 ## 0.2.2 - 2026-12-01

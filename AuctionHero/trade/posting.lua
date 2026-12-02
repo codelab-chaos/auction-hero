@@ -18,6 +18,8 @@ ns.Posting = Posting
 local pending -- the arguments of a post waiting for the player's confirmation
 local sent -- the last post sent: { confirm, args, key, itemID, had }
 local deadlines -- the wait on the game while posting (see trade\deadlines.lua)
+local calling = false -- true while the post is being handed to the game
+local refused -- what the game said it blocked while it was
 
 local function Publish(state)
 	Posting.state = state
@@ -215,12 +217,18 @@ function Posting:Post(request)
 	-- Ask the game first, before anything else happens in this press. The game
 	-- only accepts a post as the direct result of a real click or key press,
 	-- so nothing of ours runs between the press and the request.
+	calling, refused = true, nil
 	local ok, needsConfirmation = pcall(call, unpack(args, 1, 5))
+	calling = false
 
 	Publish({ phase = "posting", key = request.key, message = L.POST_SENDING, created = 0, expected = request.commodity and 1 or request.quantity })
 	ns.EventLog:Note("state", Circumstances() .. " " .. kind)
 	ns.EventLog:Note(request.commodity and "PostCommodity" or "PostItem", request.duration, request.quantity, args[4], args[5])
 	ns.EventLog:Note("returned", ok, needsConfirmation)
+	-- The game blocked the call itself: nothing was sent, so nothing is waited for.
+	if refused then
+		return Fail(L.POST_BLOCKED:format(refused), request.key)
+	end
 	if not ok then
 		return Fail(tostring(needsConfirmation), request.key)
 	end
@@ -311,6 +319,13 @@ for event in pairs(EVENTS) do
 	pcall(frame.RegisterEvent, frame, event)
 end
 frame:SetScript("OnEvent", function(_, event, ...)
+	-- A block that lands while the post is being handed over is ours, whatever
+	-- name the game gives it: it does not always say the addon's.
+	if calling and (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN") then
+		local addon, what = ...
+		refused = tostring(addon) .. " " .. tostring(what)
+		return
+	end
 	-- These events also fire for things the player does elsewhere. Only a
 	-- post of ours in flight is listening.
 	if Posting.state.phase == "posting" then

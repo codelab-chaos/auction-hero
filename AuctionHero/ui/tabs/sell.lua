@@ -540,19 +540,35 @@ PaintPostButton = function()
 	end
 end
 
+-- A price as its boxes on the form show it, or nil when they show none.
+local function Shown(input)
+	local copper = input and input:GetAmount() or 0
+	return copper > 0 and copper or nil
+end
+
 -- What pressing Post would send, or nil when there is nothing to send.
+--
+-- The price is read off the form's boxes, the one the player is looking at,
+-- and is not worked out again here. Working it out reads the scan and the
+-- price history, which are saved packed and read back with loadstring
+-- (pack.lua), and the game refuses a post from a press that has touched
+-- them: it blocks the call as "*** ForceTaint_Strong ***" (seen on Forever,
+-- every post at a suggested price, while a typed price went through).
+-- Nothing in a press may read the market or the history before the post.
 local function BuildRequest()
-	local owned, unit = Owned(), UnitPrice()
+	local owned, unit = Owned(), Shown(parts.price)
 	if not owned or not unit then
 		return nil
 	end
-	if TooCheap() then
+	local type = SaleType()
+	-- The game's own answer. When it has none, the post itself says why not.
+	local commodity = ns.Posting:IsCommodity(state.key) == true
+	if not commodity and unit < ns.MinItemPrice then
 		return nil -- the form already says the price is too low
 	end
-	local type = SaleType()
-	local commodity = IsCommodity()
 	local bids = not commodity and type.bids
-	if bids and type.buyout and (StartingBid() or 0) >= unit then
+	local bid = bids and type.buyout and Shown(parts.bid) or nil
+	if bid and bid >= unit then
 		return nil -- the form already says the bid is too high
 	end
 	return {
@@ -561,7 +577,7 @@ local function BuildRequest()
 		duration = state.duration,
 		quantity = commodity and state.perAuction or state.auctions,
 		unit = unit,
-		bid = bids and type.buyout and StartingBid() or nil,
+		bid = bid,
 		buyout = commodity or type.buyout,
 	}
 end
