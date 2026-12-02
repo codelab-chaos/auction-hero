@@ -4,7 +4,7 @@ Features and fixes shipped in each release. Copy a version's section into
 CurseForge's changelog field using Markdown formatting, and into the GitHub
 release notes.
 
-## 0.2.3 - Unreleased
+## 0.2.3 - 2026-12-01
 
 ### Fixed
 
