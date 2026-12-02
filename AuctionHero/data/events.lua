@@ -58,8 +58,6 @@ ns.LoggedEvents = {
 	"MAIL_FAILED",
 	"MAIL_SUCCESS",
 	"CLOSE_INBOX_ITEM",
-	-- Some errors reach the player only as a line in chat.
-	"CHAT_MSG_SYSTEM",
 }
 
 -- Requests to the server the log records, whoever makes them: this addon,

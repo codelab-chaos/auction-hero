@@ -74,8 +74,10 @@ ns.StreakBonuses = {
 	{ days = 30, coins = 250 },
 }
 
--- The day's goal: one full scan. More scans still count for confidence but
--- earn nothing more.
+-- The day's goal: one full scan. Everything here goes by the day: a second
+-- scan the same day earns no coins and adds nothing to the streak or to scan
+-- confidence, which count days with a scan. It still brings the prices up to
+-- date and adds a point to the price history.
 ns.DailyGoals = {
 	{ id = "scan", label = L.GOAL_SCAN },
 }
