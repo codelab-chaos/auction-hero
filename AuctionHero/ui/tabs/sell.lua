@@ -506,11 +506,13 @@ local function BuildForm(parent)
 	parts.rule = CreateFrame("Frame", nil, parent)
 	parts.rule:SetHeight(1)
 	Kit.Fill(parts.rule, C.line)
-	parts.total = Kit.Pair(parent, "total", C.text)
-	parts.total:SetHeight(22)
+	parts.total = Kit.Pair(parent)
 	parts.warning = Kit.Note(parent, "small", C.bad)
 	parts.warning:SetWidth(400)
-	parts.receive = Kit.Pair(parent)
+	-- What the sale brings in is the number that matters: the big one.
+	parts.receive = Kit.Pair(parent, "total", C.text)
+	parts.receive:SetHeight(22)
+	parts.receive.right:SetTextColor(unpack(C.gold))
 	parts.receive:EnableMouse(true)
 	Kit.Tip(parts.receive, { L.SELL_BUYOUT, L.SELL_RECEIVE_TIP })
 
@@ -647,6 +649,11 @@ PaintSummary = function()
 	parts.deposit.known = deposit ~= nil
 
 	local left = L.SELL_POSTING:format(ns.Comma(posting), ns.Comma(total))
+	-- Goods go up by the unit: say how many stacks of them that is.
+	local stacks = commodity and ns.StackText(posting, ns.MaxStack(owned.itemID))
+	if stacks then
+		left = left .. L.SELL_POSTING_STACKS:format(stacks)
+	end
 	if posting < total then
 		left = left .. L.SELL_KEEPING:format(ns.Comma(total - posting))
 	end
@@ -750,10 +757,10 @@ DrawForm = function()
 	stack:Add(parts.rule, 4)
 	stack:Add(parts.total, 4)
 	PaintSummary()
+	stack:Add(parts.receive, 2)
 	if parts.warning:IsShown() then
 		stack:Add(parts.warning, 2)
 	end
-	stack:Add(parts.receive, 2)
 	-- The deposit comes from the game, so it only shows with the auction house open.
 	if parts.deposit.known then
 		stack:Add(parts.deposit, 2)

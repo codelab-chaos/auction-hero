@@ -96,6 +96,17 @@ function ns.MaxStack(itemID)
 	return most
 end
 
+-- How many stacks a number of units fills, as text ("2 stacks"): 36 that
+-- stack to 20 are two. Nil under one full stack, or while the stack size is
+-- not known.
+function ns.StackText(units, size)
+	if not size or size <= 1 or not units or units < size then
+		return nil
+	end
+	local count = math.ceil(units / size)
+	return count == 1 and ns.L.BUY_STACKS_ONE or ns.L.BUY_STACKS_MANY:format(count)
+end
+
 function ns.AuctionUnits(itemID, quantity)
 	quantity = math.max(1, tonumber(quantity) or 1)
 	if quantity == 1 or not itemID then
