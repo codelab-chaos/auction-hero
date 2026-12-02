@@ -346,7 +346,7 @@ local function Create(parent)
 		ns.Window:RefreshActive()
 	end })
 
-	searchBox = Kit.Input(side, { height = 26, placeholder = L.BUY_SEARCH, onChange = function(text)
+	searchBox = Kit.Input(side, { height = 26, clearable = true, placeholder = L.BUY_SEARCH, onChange = function(text)
 		state.search = text
 		PaintList()
 	end })

@@ -1469,7 +1469,7 @@ local function Create(parent)
 	priceCount:SetPoint("BOTTOMLEFT", inset, inset + 4)
 	pricePanel:SetSize(inset * 2 + labelWidth + priceRows[1]:GetWidth(), inset * 2 + #ns.BuyPrice * (rowHeight + 4) + 24)
 	PaintPrice()
-	searchBox = Kit.Input(toolbar, { height = 26, placeholder = L.BUY_SEARCH, onChange = function(text)
+	searchBox = Kit.Input(toolbar, { height = 26, clearable = true, placeholder = L.BUY_SEARCH, onChange = function(text)
 		state.search = text
 		PaintList()
 	end })

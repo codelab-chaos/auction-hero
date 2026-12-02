@@ -453,7 +453,7 @@ function Kit.Input(parent, options)
 	box:SetAutoFocus(false)
 	box:SetFontObject(Kit.Font(Theme.fontSize[options.size or "normal"]))
 	box:SetTextColor(unpack(C.white))
-	box:SetTextInsets(6, options.rightInset or 6, 0, 0)
+	box:SetTextInsets(6, options.rightInset or (options.clearable and 22) or 6, 0, 0)
 	box:SetJustifyH(options.justify or "LEFT")
 	if options.numeric then
 		box:SetNumeric(true)
@@ -469,9 +469,38 @@ function Kit.Input(parent, options)
 		box.placeholder:SetPoint("LEFT", 7, 0)
 		box.placeholder:SetText(options.placeholder)
 	end
+	-- clearable: a small x at the right end, there while the box holds text.
+	-- Pressing it empties the box, which counts as typing: onChange hears "".
+	if options.clearable then
+		local clear = CreateFrame("Button", nil, box)
+		clear:SetSize(18, 18)
+		clear:SetPoint("RIGHT", -3, 0)
+		clear.label = Kit.Text(clear, options.size or "normal", C.muted, "CENTER")
+		clear.label:SetAllPoints()
+		clear.label:SetText("x")
+		clear:SetScript("OnEnter", function(self)
+			self.label:SetTextColor(unpack(C.text))
+		end)
+		clear:SetScript("OnLeave", function(self)
+			self.label:SetTextColor(unpack(C.muted))
+		end)
+		clear:SetScript("OnClick", function()
+			box:SetValue("")
+			box:ClearFocus()
+			if options.onChange then
+				options.onChange("")
+			end
+		end)
+		clear:Hide()
+		box.clear = clear
+	end
 	local function UpdatePlaceholder()
+		local empty = box:GetText() == ""
 		if box.placeholder then
-			box.placeholder:SetShown(box:GetText() == "")
+			box.placeholder:SetShown(empty)
+		end
+		if box.clear then
+			box.clear:SetShown(not empty)
 		end
 	end
 

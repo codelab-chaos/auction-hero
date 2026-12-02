@@ -161,7 +161,7 @@ local function Create(parent)
 		previous = button
 	end
 
-	local filter = Kit.Input(parent, { width = 200, placeholder = L.DEBUG_FILTER, onChange = function(text)
+	local filter = Kit.Input(parent, { width = 200, clearable = true, placeholder = L.DEBUG_FILTER, onChange = function(text)
 		state.search = text:lower()
 		state.itemKey = nil
 		Refresh()
