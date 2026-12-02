@@ -4,7 +4,13 @@ Features and fixes shipped in each release. Copy a version's section into
 CurseForge's changelog field using Markdown formatting, and into the GitHub
 release notes.
 
-## 0.2.3 - 2026-12-01
+## 0.2.4 - 2026-12-01
+
+### Improved
+
+- **Buy tab:** Use leaves out recipes you already know or lack the skill for, so what is listed is what you can learn now.
+- **Search boxes:** a small x at the right end clears the box.
+- **Sell tab:** the posting line says how many stacks, and Profit after the cut is the big number.
 
 ### Fixed
 
